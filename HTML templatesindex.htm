@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>DARK ROOM - AI بدون فیلتر</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <style>
+        body { background: #000; color: #fff; font-family: Arial; text-align: center; }
+        #chat { height: 300px; overflow-y: scroll; border: 1px solid #333; margin: 20px; padding: 10px; background: #111; }
+        input, button { margin: 5px; padding: 10px; }
+        #username { color: #ff0; }
+    </style>
+</head>
+<body>
+    <h1>خوش اومدی به DARK ROOM! AI بدون فیلتر و سخنگو</h1>
+    <p>نام کاربری‌ت رو وارد کن: <input type="text" id="username" placeholder="نام تو" value="کاربر"></p>
+    <button onclick="startVoice()">شروع Voice Chat</button>
+    <br>
+    <input type="text" id="message" placeholder="پیامت رو بنویس...">
+    <button onclick="sendMessage()">ارسال متن</button>
+    <button onclick="sendVoice()">ارسال Voice</button>
+    <div id="chat"></div>
+
+    <script>
+        const socket = io();
+        let recognition, synthesis;
+        let isListening = false;
+
+        // Web Speech API برای voice
+        if ('webkitSpeechRecognition' in window) {
+            recognition = new webkitSpeechRecognition();
+            recognition.lang = 'fa-IR';
+            recognition.continuous = false;
+            recognition.onresult = function(event) {
+                const text = event.results[0][0].transcript;
+                document.getElementById('message').value = text;
+                sendVoiceMessage(text);
+            };
+            recognition.onerror = function() { alert('خطا در voice input!'); };
+        } else {
+            alert('مرورگرت voice رو ساپورت نمی‌کنه. از Chrome استفاده کن.');
+        }
+
+        if ('speechSynthesis' in window) {
+            synthesis = window.speechSynthesis;
+        }
+
+        function sendMessage() {
+            const username = document.getElementById('username').value;
+            const message = document.getElementById('message').value;
+            if (message) {
+                socket.emit('send_message', {username: username, message: message});
+                document.getElementById('message').value = '';
+            }
+        }
+
+        function sendVoiceMessage(text) {
+            const username = document.getElementById('username').value;
+            // برای voice واقعی، audio ضبط کن و base64 بفرست (ساده‌سازی: فقط متن)
+            socket.emit('voice_message', {username: username, text: text});
+        }
+
+        function sendVoice() {
+            if (recognition && !isListening) {
+                recognition.start();
+                isListening = true;
+            }
+        }
+
+        function startVoice() {
+            sendVoice();  // شروع listening
+        }
+
+        socket.on('new_message', function(data) {
+            const chat = document.getElementById('chat');
+            chat.innerHTML += `<p><strong>${data.username}:</strong> ${data.message}</p>`;
+            chat.scrollTop = chat.scrollHeight;
+            
+            // پخش صدا برای response
+            if (data.username === 'DARK ROOM') {
+                const utterance = new SpeechSynthesisUtterance(data.message);
+                utterance.lang = 'fa-IR';
+                synthesis.speak(utterance);
+            }
+        });
+
+        socket.on('voice_response', function(data) {
+            // پخش audio base64 (اختیاری، چون JS هم voice می‌سازه)
+            const audio = new Audio('data:audio/wav;base64,' + data.audio);
+            audio.play();
+        });
+
+        // Enter key برای ارسال
+        document.getElementById('message').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') sendMessage();
+        });
+    </script>
+</body>
+</html>
